@@ -54,6 +54,7 @@ class TodoService:
             status=data.get('status', 'pending'),
             priority=data.get('priority', 'medium'),
             category=data.get('category') if data.get('category') else None,
+            start_date=data.get('start_date') if data.get('start_date') else None,
             due_date=data.get('due_date') if data.get('due_date') else None
         )
 
@@ -147,6 +148,7 @@ class ExcelService:
         'status': '状态',
         'priority': '优先级',
         'category': '分类',
+        'start_date': '开始日期',
         'due_date': '截止日期',
         'created_at': '创建时间',
         'updated_at': '更新时间'

@@ -172,6 +172,7 @@ function renderListView(filteredTodos) {
                 <span class="px-2 py-1 text-xs rounded-full ${priorityColors[todo.priority]}">${priorityLabels[todo.priority]}</span>
             </td>
             <td class="px-6 py-4 text-gray-600">${todo.category || '-'}</td>
+            <td class="px-6 py-4 text-gray-600">${todo.start_date ? formatDate(todo.start_date) : '-'}</td>
             <td class="px-6 py-4 text-gray-600">${todo.due_date ? formatDate(todo.due_date) : '-'}</td>
             <td class="px-6 py-4">
                 <span class="px-2 py-1 text-xs rounded-full ${statusColors[todo.status]}">${statusLabels[todo.status]}</span>
@@ -300,6 +301,7 @@ function createTaskCard(todo) {
         <div class="flex items-center justify-between text-xs text-gray-500">
             <div class="flex items-center space-x-2">
                 ${todo.category ? `<span class="px-2 py-1 bg-indigo-100 text-indigo-700 rounded">${escapeHtml(todo.category)}</span>` : ''}
+                ${todo.start_date ? `<span><i class="far fa-play-circle mr-1"></i>${formatDate(todo.start_date)}</span>` : ''}
                 ${todo.due_date ? `<span><i class="far fa-clock mr-1"></i>${formatDate(todo.due_date)}</span>` : ''}
             </div>
             <div class="flex space-x-2">
@@ -395,6 +397,13 @@ function editTodo(id) {
     document.getElementById('todo-category').value = todo.category || '';
     document.getElementById('todo-status').value = todo.status;
 
+    if (todo.start_date) {
+        const date = new Date(todo.start_date);
+        document.getElementById('todo-start-date').value = date.toISOString().slice(0, 16);
+    } else {
+        document.getElementById('todo-start-date').value = '';
+    }
+
     if (todo.due_date) {
         const date = new Date(todo.due_date);
         document.getElementById('todo-due-date').value = date.toISOString().slice(0, 16);
@@ -416,6 +425,7 @@ async function saveTodo(e) {
         priority: document.getElementById('todo-priority').value,
         category: document.getElementById('todo-category').value,
         status: document.getElementById('todo-status').value,
+        start_date: document.getElementById('todo-start-date').value || null,
         due_date: document.getElementById('todo-due-date').value || null
     };
 

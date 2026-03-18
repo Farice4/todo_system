@@ -31,11 +31,18 @@ def init_db():
             status TEXT DEFAULT 'pending',
             priority TEXT DEFAULT 'medium',
             category TEXT,
+            start_date DATETIME,
             due_date DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+
+    # 检查并添加 start_date 列（迁移已有数据库）
+    cursor.execute("PRAGMA table_info(todos)")
+    columns = [col[1] for col in cursor.fetchall()]
+    if 'start_date' not in columns:
+        cursor.execute('ALTER TABLE todos ADD COLUMN start_date DATETIME')
 
     conn.commit()
     conn.close()
@@ -48,7 +55,7 @@ class Todo:
     VALID_PRIORITIES = ['low', 'medium', 'high']
 
     def __init__(self, id=None, title=None, description=None, status='pending',
-                 priority='medium', category=None, due_date=None,
+                 priority='medium', category=None, start_date=None, due_date=None,
                  created_at=None, updated_at=None):
         self.id = id
         self.title = title
@@ -56,6 +63,7 @@ class Todo:
         self.status = status
         self.priority = priority
         self.category = category
+        self.start_date = start_date
         self.due_date = due_date
         self.created_at = created_at
         self.updated_at = updated_at
@@ -70,6 +78,7 @@ class Todo:
             status=row['status'],
             priority=row['priority'],
             category=row['category'],
+            start_date=row['start_date'],
             due_date=row['due_date'],
             created_at=row['created_at'],
             updated_at=row['updated_at']
@@ -84,6 +93,7 @@ class Todo:
             'status': self.status,
             'priority': self.priority,
             'category': self.category,
+            'start_date': self.start_date,
             'due_date': self.due_date,
             'created_at': self.created_at,
             'updated_at': self.updated_at
@@ -99,6 +109,16 @@ class Todo:
 
         if self.priority not in self.VALID_PRIORITIES:
             return False, f'无效的优先级: {self.priority}'
+
+        # 验证开始日期不晚于截止日期
+        if self.start_date and self.due_date:
+            try:
+                start = datetime.fromisoformat(self.start_date.replace('Z', '+00:00'))
+                due = datetime.fromisoformat(self.due_date.replace('Z', '+00:00'))
+                if start > due:
+                    return False, '开始日期不能晚于截止日期'
+            except (ValueError, TypeError):
+                pass  # 日期格式错误会在后续处理
 
         return True, ''
 
@@ -162,10 +182,10 @@ class TodoRepository:
         cursor = conn.cursor()
 
         cursor.execute('''
-            INSERT INTO todos (title, description, status, priority, category, due_date)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO todos (title, description, status, priority, category, start_date, due_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         ''', (todo.title, todo.description, todo.status, todo.priority,
-              todo.category, todo.due_date))
+              todo.category, todo.start_date, todo.due_date))
 
         todo_id = cursor.lastrowid
         conn.commit()
@@ -188,7 +208,7 @@ class TodoRepository:
             return False
 
         # 构建更新语句
-        allowed_fields = ['title', 'description', 'status', 'priority', 'category', 'due_date']
+        allowed_fields = ['title', 'description', 'status', 'priority', 'category', 'start_date', 'due_date']
         updates = []
         params = []
 
@@ -298,14 +318,15 @@ class TodoRepository:
         for todo_data in todos:
             try:
                 cursor.execute('''
-                    INSERT INTO todos (title, description, status, priority, category, due_date)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO todos (title, description, status, priority, category, start_date, due_date)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                 ''', (
                     todo_data.get('title', ''),
                     todo_data.get('description', ''),
                     todo_data.get('status', 'pending'),
                     todo_data.get('priority', 'medium'),
                     todo_data.get('category'),
+                    todo_data.get('start_date'),
                     todo_data.get('due_date')
                 ))
                 count += 1

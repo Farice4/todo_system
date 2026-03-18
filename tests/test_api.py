@@ -194,3 +194,56 @@ def test_complete_todo(client):
     data = json.loads(response.data)
     assert data['success'] is True
     assert data['data']['status'] == 'completed'
+
+
+def test_create_todo_with_start_date(client):
+    """测试创建任务时设置开始日期"""
+    response = client.post('/api/todos',
+                          data=json.dumps({
+                              'title': '测试任务',
+                              'start_date': '2024-03-01T09:00',
+                              'due_date': '2024-03-10T18:00'
+                          }),
+                          content_type='application/json')
+    assert response.status_code == 200
+    data = json.loads(response.data)
+    assert data['success'] is True
+
+    # 验证任务包含开始日期
+    todo_id = data['data']['id']
+    response = client.get(f'/api/todos/{todo_id}')
+    data = json.loads(response.data)
+    assert data['data']['start_date'] == '2024-03-01T09:00'
+
+
+def test_create_todo_start_date_after_due_date(client):
+    """测试开始日期晚于截止日期的验证"""
+    response = client.post('/api/todos',
+                          data=json.dumps({
+                              'title': '测试任务',
+                              'start_date': '2024-03-10T09:00',
+                              'due_date': '2024-03-01T18:00'
+                          }),
+                          content_type='application/json')
+    assert response.status_code == 200
+    data = json.loads(response.data)
+    assert data['success'] is False
+    assert '开始日期' in data['error']
+
+
+def test_update_todo_start_date(client):
+    """测试更新任务的开始日期"""
+    # 创建任务
+    response = client.post('/api/todos',
+                          data=json.dumps({'title': '测试任务'}),
+                          content_type='application/json')
+    todo_id = json.loads(response.data)['data']['id']
+
+    # 更新开始日期
+    response = client.put(f'/api/todos/{todo_id}',
+                         data=json.dumps({'start_date': '2024-04-01T09:00'}),
+                         content_type='application/json')
+    assert response.status_code == 200
+    data = json.loads(response.data)
+    assert data['success'] is True
+    assert data['data']['start_date'] == '2024-04-01T09:00'
