@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>中文待办事项管理系统</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Custom Styles -->
+    <style>
+        /* Glassmorphism Effects */
+        .glass {
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .glass-dark {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.05);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.7);
+        }
+
+        /* Animations */
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .animate-slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        /* Drag and Drop Styles */
+        .dragging {
+            opacity: 0.5;
+            transform: scale(0.95);
+        }
+
+        .drag-over {
+            background: rgba(99, 102, 241, 0.1);
+            border: 2px dashed rgba(99, 102, 241, 0.5);
+        }
+
+        /* Priority Colors */
+        .priority-high {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        }
+
+        .priority-medium {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+
+        .priority-low {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        }
+
+        /* Toast Notifications */
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 16px 24px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            z-index: 9999;
+            transform: translateX(120%);
+            transition: transform 0.3s ease-out;
+        }
+
+        .toast.show {
+            transform: translateX(0);
+        }
+
+        .toast-success {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+        }
+
+        .toast-error {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            color: white;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 50;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(99, 102, 241, 0.2);
+            border-top-color: #6366f1;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-indigo-100 via-purple-50 to-pink-100 min-h-screen transition-colors duration-300" id="app-body">
+
+    <!-- Navigation -->
+    <nav class="glass sticky top-0 z-40 border-b border-white/30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center space-x-4">
+                    <div class="flex-shrink-0">
+                        <i class="fas fa-check-circle text-3xl text-indigo-600"></i>
+                    </div>
+                    <h1 class="text-xl font-bold text-gray-800">中文待办事项管理系统</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <!-- View Toggle -->
+                    <div class="hidden md:flex bg-white/50 rounded-lg p-1">
+                        <button onclick="switchView('board')" id="btn-board" class="px-4 py-2 rounded-md text-sm font-medium bg-indigo-600 text-white transition-all">
+                            <i class="fas fa-columns mr-2"></i>看板
+                        </button>
+                        <button onclick="switchView('list')" id="btn-list" class="px-4 py-2 rounded-md text-sm font-medium text-gray-700 hover:bg-white/50 transition-all">
+                            <i class="fas fa-list mr-2"></i>列表
+                        </button>
+                        <button onclick="switchView('stats')" id="btn-stats" class="px-4 py-2 rounded-md text-sm font-medium text-gray-700 hover:bg-white/50 transition-all">
+                            <i class="fas fa-chart-pie mr-2"></i>统计
+                        </button>
+                    </div>
+
+                    <!-- Mobile View Toggle -->
+                    <select id="mobile-view-select" onchange="switchView(this.value)" class="md:hidden bg-white/50 border border-gray-300 rounded-lg px-3 py-2">
+                        <option value="board">看板视图</option>
+                        <option value="list">列表视图</option>
+                        <option value="stats">统计面板</option>
+                    </select>
+
+                    <!-- Dark Mode Toggle -->
+                    <button onclick="toggleDarkMode()" class="p-2 rounded-lg bg-white/50 hover:bg-white/80 transition-all">
+                        <i class="fas fa-moon text-gray-700" id="dark-mode-icon"></i>
+                    </button>
+
+                    <!-- Add Button -->
+                    <button onclick="openModal()" class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-4 py-2 rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-lg hover:shadow-xl">
+                        <i class="fas fa-plus mr-2"></i>新建任务
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <!-- Filters -->
+        <div class="glass rounded-2xl p-6 mb-6">
+            <div class="flex flex-wrap gap-4 items-center">
+                <div class="flex-1 min-w-[200px]">
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                        <input type="text" id="search-input" placeholder="搜索任务..." oninput="filterTodos()"
+                            class="w-full pl-10 pr-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all">
+                    </div>
+                </div>
+                <select id="filter-priority" onchange="filterTodos()" class="px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200">
+                    <option value="">所有优先级</option>
+                    <option value="high">高优先级</option>
+                    <option value="medium">中优先级</option>
+                    <option value="low">低优先级</option>
+                </select>
+                <select id="filter-category" onchange="filterTodos()" class="px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200">
+                    <option value="">所有分类</option>
+                </select>
+                <button onclick="exportExcel()" class="px-4 py-2 rounded-lg bg-green-500 text-white hover:bg-green-600 transition-all">
+                    <i class="fas fa-file-excel mr-2"></i>导出Excel
+                </button>
+                <button onclick="document.getElementById('import-file').click()" class="px-4 py-2 rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition-all">
+                    <i class="fas fa-upload mr-2"></i>导入Excel
+                </button>
+                <input type="file" id="import-file" accept=".xlsx,.xls" onchange="importExcel(this)" class="hidden">
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading" class="flex justify-center items-center py-20">
+            <div class="spinner"></div>
+        </div>
+
+        <!-- Board View -->
+        <div id="view-board" class="hidden">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Pending Column -->
+                <div class="glass rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-gray-700 flex items-center">
+                            <span class="w-3 h-3 rounded-full bg-gray-400 mr-2"></span>
+                            待办
+                            <span id="count-pending" class="ml-2 px-2 py-1 text-xs bg-gray-200 rounded-full">0</span>
+                        </h3>
+                    </div>
+                    <div id="column-pending" class="space-y-3 min-h-[200px]" ondrop="drop(event, 'pending')" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
+                        <!-- Tasks will be inserted here -->
+                    </div>
+                </div>
+
+                <!-- In Progress Column -->
+                <div class="glass rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-gray-700 flex items-center">
+                            <span class="w-3 h-3 rounded-full bg-amber-500 mr-2"></span>
+                            进行中
+                            <span id="count-in_progress" class="ml-2 px-2 py-1 text-xs bg-amber-200 rounded-full">0</span>
+                        </h3>
+                    </div>
+                    <div id="column-in_progress" class="space-y-3 min-h-[200px]" ondrop="drop(event, 'in_progress')" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
+                        <!-- Tasks will be inserted here -->
+                    </div>
+                </div>
+
+                <!-- Completed Column -->
+                <div class="glass rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="font-bold text-gray-700 flex items-center">
+                            <span class="w-3 h-3 rounded-full bg-green-500 mr-2"></span>
+                            已完成
+                            <span id="count-completed" class="ml-2 px-2 py-1 text-xs bg-green-200 rounded-full">0</span>
+                        </h3>
+                    </div>
+                    <div id="column-completed" class="space-y-3 min-h-[200px]" ondrop="drop(event, 'completed')" ondragover="allowDrop(event)" ondragenter="dragEnter(event)" ondragleave="dragLeave(event)">
+                        <!-- Tasks will be inserted here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- List View -->
+        <div id="view-list" class="hidden">
+            <div class="glass rounded-2xl overflow-hidden">
+                <table class="w-full">
+                    <thead class="bg-white/50">
+                        <tr>
+                            <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">任务</th>
+                            <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">优先级</th>
+                            <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">分类</th>
+                            <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">截止日期</th>
+                            <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">状态</th>
+                            <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="list-tbody" class="divide-y divide-gray-200/50">
+                        <!-- Tasks will be inserted here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Stats View -->
+        <div id="view-stats" class="hidden">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+                <div class="glass rounded-2xl p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-lg bg-indigo-100">
+                            <i class="fas fa-tasks text-indigo-600 text-xl"></i>
+                        </div>
+                        <div class="ml-4">
+                            <p class="text-sm text-gray-500">总任务数</p>
+                            <p class="text-2xl font-bold text-gray-800" id="stat-total">0</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-lg bg-green-100">
+                            <i class="fas fa-check-circle text-green-600 text-xl"></i>
+                        </div>
+                        <div class="ml-4">
+                            <p class="text-sm text-gray-500">已完成</p>
+                            <p class="text-2xl font-bold text-gray-800" id="stat-completed">0</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-lg bg-amber-100">
+                            <i class="fas fa-clock text-amber-600 text-xl"></i>
+                        </div>
+                        <div class="ml-4">
+                            <p class="text-sm text-gray-500">进行中</p>
+                            <p class="text-2xl font-bold text-gray-800" id="stat-in_progress">0</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="glass rounded-2xl p-6">
+                    <div class="flex items-center">
+                        <div class="p-3 rounded-lg bg-gray-100">
+                            <i class="fas fa-hourglass-start text-gray-600 text-xl"></i>
+                        </div>
+                        <div class="ml-4">
+                            <p class="text-sm text-gray-500">待办</p>
+                            <p class="text-2xl font-bold text-gray-800" id="stat-pending">0</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="glass rounded-2xl p-6">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">任务状态分布</h3>
+                    <canvas id="statusChart"></canvas>
+                </div>
+                <div class="glass rounded-2xl p-6">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">优先级分布</h3>
+                    <canvas id="priorityChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Modal -->
+    <div id="modal" class="modal">
+        <div class="glass rounded-2xl p-6 w-full max-w-lg mx-4 animate-slide-in">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-gray-800" id="modal-title">新建任务</h2>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+            <form id="todo-form" onsubmit="saveTodo(event)">
+                <input type="hidden" id="todo-id">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">任务标题 <span class="text-red-500">*</span></label>
+                        <input type="text" id="todo-title" required
+                            class="w-full px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">任务描述</label>
+                        <textarea id="todo-description" rows="3"
+                            class="w-full px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all"></textarea>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">优先级</label>
+                            <select id="todo-priority"
+                                class="w-full px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200">
+                                <option value="low">低</option>
+                                <option value="medium" selected>中</option>
+                                <option value="high">高</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">分类</label>
+                            <input type="text" id="todo-category"
+                                class="w-full px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all"
+                                placeholder="例如：工作、个人">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">截止日期</label>
+                        <input type="datetime-local" id="todo-due-date"
+                            class="w-full px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">状态</label>
+                        <select id="todo-status"
+                            class="w-full px-4 py-2 rounded-lg bg-white/50 border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200">
+                            <option value="pending">待办</option>
+                            <option value="in_progress">进行中</option>
+                            <option value="completed">已完成</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex justify-end space-x-3 mt-6">
+                    <button type="button" onclick="closeModal()"
+                        class="px-4 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-all">取消</button>
+                    <button type="submit"
+                        class="px-4 py-2 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:from-indigo-700 hover:to-purple-700 transition-all">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- JavaScript -->
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
